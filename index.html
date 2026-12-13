@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>古地圖疊加 · 台灣地名變遷</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Noto Sans TC",sans-serif;background:#141a16;color:#eef2e4}
+header{padding:20px 16px 6px;text-align:center}h1{margin:0;font-size:1.65rem;letter-spacing:.1em}
+.sub{color:#b7c4a3;font-size:.9rem;margin-top:6px;line-height:1.6}
+main{max-width:980px;margin:0 auto;padding:12px 14px 30px}
+.eras{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px 0}
+button{background:#22301f;color:#eef2e4;border:1px solid #6d8a52;border-radius:999px;padding:8px 18px;font-size:1rem;cursor:pointer}
+button.on{background:#a8c256;color:#16200f;font-weight:700}
+.layout{display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start}
+@media(max-width:720px){.layout{grid-template-columns:1fr}}
+.mapwrap{position:relative;background:#1d2b33;border:1px solid #4a5d3a;border-radius:16px;overflow:hidden;touch-action:none;user-select:none}
+.mapwrap svg{display:block;width:100%;height:auto}
+.layer{position:absolute;inset:0}
+.layer svg{width:100%;height:100%}
+.divider{position:absolute;top:0;bottom:0;width:3px;background:#ffd75e;pointer-events:none;box-shadow:0 0 8px #0008}
+.divider::after{content:"◂ ▸";position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);background:#ffd75e;color:#33270a;border-radius:999px;padding:4px 8px;font-size:.8rem;font-weight:700;white-space:nowrap}
+.tag{position:absolute;top:10px;background:#000a;color:#ffe9a8;padding:3px 12px;border-radius:999px;font-size:.85rem;pointer-events:none}
+.tag.old{left:10px}.tag.mod{right:10px}
+.controls{background:#1d2a1a;border:1px solid #4a5d3a;border-radius:16px;padding:16px}
+.controls label{display:block;margin:12px 0 2px;color:#cfe0b2}
+input[type=range]{width:100%;accent-color:#a8c256;height:34px}
+.detail{background:#1d2a1a;border:1px solid #4a5d3a;border-radius:16px;padding:16px;margin-top:16px;line-height:1.7}
+.detail h2{margin:0 0 6px}.arrowname{font-size:1.25rem}.arrowname b{color:#ffd75e}
+.places{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.places button{padding:5px 12px;font-size:.9rem}
+footer{max-width:980px;margin:0 auto;padding:16px;color:#93a67e;font-size:.82rem;line-height:1.7;border-top:1px solid #4a5d3a}
+.mk{cursor:pointer}.mk circle{stroke:#fff;stroke-width:1.6}.mk text{font-size:14px;fill:#fff;paint-order:stroke;stroke:#000a;stroke-width:3px}
+</style>
+</head>
+<body>
+<header>
+<h1>🗺️ 古地圖疊加</h1>
+<div class="sub">拖動金色分隔線，比較古地圖與現代台灣；切換年代看地名如何變遷。</div>
+<div class="sub">⚠️ 本圖為<b>示意圖，非測繪圖</b>：海岸線、地點位置與古地名範圍皆為概略示意，不可作為導航或學術測量依據。</div>
+</header>
+<main>
+<div class="eras" id="eras"></div>
+<div class="layout">
+<div>
+<div class="mapwrap" id="mapwrap">
+  <div id="modernLayer"></div>
+  <div class="layer" id="oldLayer"></div>
+  <div class="divider" id="divider"></div>
+  <div class="tag old" id="oldTag">古地圖</div>
+  <div class="tag mod">現代</div>
+</div>
+<div class="places" id="placeBtns"></div>
+</div>
+<div>
+<div class="controls">
+<label for="compareRange">⇔ 對照分隔線（左：古地圖／右：現代）<span id="compareVal"></span></label>
+<input type="range" id="compareRange" min="0" max="100" value="50">
+<label for="opacityRange">👁️ 古地圖不透明度 <span id="opacityVal"></span></label>
+<input type="range" id="opacityRange" min="10" max="100" value="92">
+<p style="color:#b7c4a3;line-height:1.6;font-size:.9rem">也可以直接在地圖上左右拖曳分隔線。點按任一地點標記（或下方地名按鈕）查看古今地名對照。</p>
+</div>
+<div class="detail" id="detail"></div>
+</div>
+</div>
+</main>
+<footer>
+<b>免責聲明</b>：本站為非營利教育／資訊用途。地圖為手工繪製之示意圖，海岸線形狀、地點座標均為概略位置，非測繪成果；歷史地名與沿革為通俗簡述，各年代實際行政區劃與地名使用情形可能因文獻而異，正式研究請參閱國史館臺灣文獻館、中央研究院臺灣史研究所等權威資料。本站不蒐集任何個人資料。
+</footer>
+<script>
+"use strict";
+var ERAS=[
+{key:"dutch",name:"荷西時期",years:"1624–1662",desc:"荷蘭東印度公司與西班牙人據台，據點集中於西南與北部沿海，許多地名源自原住民族語音譯。"},
+{key:"qing",name:"清領時期",years:"1683–1895",desc:"清廷設府縣廳，漢人移民拓墾，諸羅、彰化、鳳山等縣治地名沿用至今或轉化為現代地名。"},
+{key:"japan",name:"日治時期",years:"1895–1945",desc:"日本殖民統治，1920年地方制度改正大量改用日式地名，如打狗改高雄、艋舺改萬華。"}
+];
+/* x,y 為 400x540 示意座標（概略位置） */
+var PLACES=[
+{id:"keelung",x:302,y:58,modern:"基隆",names:{dutch:"雞籠",qing:"雞籠",japan:"基隆"},note:"「雞籠」源自凱達格蘭族語音譯；日治時期改同音雅字「基隆」，意為基地昌隆。西班牙人曾在此建聖薩爾瓦多城。"},
+{id:"tamsui",x:266,y:74,modern:"淡水",names:{dutch:"滬尾",qing:"滬尾",japan:"淡水"},note:"古稱「滬尾」，因河口漁滬而名；荷蘭人建安東尼堡（紅毛城前身）。清代開港後稱淡水，滬尾之名漸退。"},
+{id:"taipei",x:286,y:100,modern:"台北（萬華）",names:{dutch:"艋舺",qing:"艋舺",japan:"萬華"},note:"「艋舺」源自凱達格蘭族語「獨木舟」音譯，為台北最早開發的市街；1920年日人改名「萬華」。"},
+{id:"yilan",x:334,y:128,modern:"宜蘭",names:{dutch:"噶瑪蘭",qing:"噶瑪蘭廳",japan:"宜蘭"},note:"噶瑪蘭族原居地，清嘉慶年間設噶瑪蘭廳；後改名宜蘭，取「宜居蘭陽」之意。"},
+{id:"hsinchu",x:244,y:152,modern:"新竹",names:{dutch:"竹塹",qing:"竹塹",japan:"新竹"},note:"「竹塹」源自道卡斯族語音譯；清光緒年間台北府設新竹縣，取「新設竹塹」之意。"},
+{id:"taichung",x:222,y:206,modern:"台中",names:{dutch:"大肚王國",qing:"貓霧捒",japan:"台中"},note:"清代稱貓霧捒（巴宰族語音譯）；日治時期因位居台灣中部而命名「台中」。"},
+{id:"changhua",x:212,y:240,modern:"彰化",names:{dutch:"半線",qing:"彰化",japan:"彰化"},note:"原名半線（巴布薩族語音譯）；雍正年間設彰化縣，取「顯彰皇化」之意。"},
+{id:"chiayi",x:202,y:318,modern:"嘉義",names:{dutch:"諸羅山",qing:"諸羅",japan:"嘉義"},note:"諸羅源自洪雅族語音譯；乾隆年間林爽文事件後，嘉許義民守城，改名「嘉義」。"},
+{id:"tainan",x:182,y:384,modern:"台南（安平）",names:{dutch:"大員",qing:"台灣府城",japan:"台南"},note:"「大員」源自西拉雅族語音譯，荷蘭人建熱蘭遮城；清代為台灣府城所在，日治改稱台南。"},
+{id:"kaohsiung",x:194,y:440,modern:"高雄",names:{dutch:"打狗",qing:"打狗",japan:"高雄"},note:"「打狗」源自馬卡道族語音譯（刺竹之意）；1920年日人改用日式地名「高雄」。"},
+{id:"fengshan",x:208,y:458,modern:"鳳山",names:{dutch:"鳳山",qing:"鳳山縣城",japan:"鳳山"},note:"鳳山因境內鳳山（傀儡山餘脈）形如飛鳳而名，清代為鳳山縣治，曹公圳灌溉平原，今為高雄市鳳山區。"},
+{id:"pingtung",x:216,y:476,modern:"屏東",names:{dutch:"阿猴",qing:"阿猴",japan:"屏東"},note:"原名阿猴（馬卡道族語音譯）；1920年改名屏東，意為半屏山之東。"},
+{id:"hengchun",x:236,y:508,modern:"恆春",names:{dutch:"琅嶠",qing:"恆春",japan:"恆春"},note:"原稱琅嶠（排灣族語音譯）；清光緒年間設恆春縣，因氣候四季如春而名。"},
+{id:"hualien",x:336,y:262,modern:"花蓮",names:{dutch:"奇萊",qing:"奇萊",japan:"花蓮港"},note:"奇萊源自撒奇萊雅族語音譯；日治時期因花蓮溪入海處迴瀾狀，稱花蓮港，後簡稱花蓮。"},
+{id:"taitung",x:300,y:402,modern:"台東",names:{dutch:"卑南",qing:"卑南",japan:"台東"},note:"卑南源自卑南族語音譯；清光緒年間設台東直隸州，意為台灣之東。"},
+{id:"penghu",x:84,y:336,modern:"澎湖（馬公）",names:{dutch:"媽宮",qing:"媽宮",japan:"馬公"},note:"媽宮因天后宮（媽祖宮）而名；日治時期改同音字「馬公」。荷蘭人曾短暫據澎湖後轉往大員。"}
+];
+/* 示意海岸線（非測繪） */
+var MODERN_COAST="M268 40 L312 34 L340 62 L352 104 L348 150 L352 210 L344 280 L322 352 L292 428 L258 492 L238 524 L222 500 L206 452 L188 404 L176 352 L190 300 L204 252 L222 198 L240 146 L252 96 Z";
+var OLD_COAST="M272 44 L306 40 L332 66 L342 108 L338 152 L340 214 L332 282 L312 350 L284 424 L254 486 L236 516 L224 492 L212 446 L198 400 L190 352 L200 302 L212 254 L228 202 L244 150 L256 98 Z";
+var state={era:"qing",compare:50,opacity:92,selected:"tainan"};
+
+function eraByKey(k){for(var i=0;i<ERAS.length;i++)if(ERAS[i].key===k)return ERAS[i];return null;}
+function placeById(id){for(var i=0;i<PLACES.length;i++)if(PLACES[i].id===id)return PLACES[i];return null;}
+function labelFor(place,eraKey){return place.names[eraKey]||place.modern;}
+function clampPct(v){v=Number(v);if(isNaN(v))return 50;return Math.max(0,Math.min(100,v));}
+
+function markersSVG(eraKey,isOld){
+  return PLACES.map(function(p){
+    var label=isOld?labelFor(p,eraKey):p.modern;
+    var sel=state.selected===p.id;
+    return '<g class="mk" data-id="'+p.id+'"><circle cx="'+p.x+'" cy="'+p.y+'" r="'+(sel?9:6.5)+'" fill="'+(sel?"#ffd75e":(isOld?"#c96f2e":"#3e7cb1"))+'"/>'+
+      '<text x="'+(p.x+11)+'" y="'+(p.y+5)+'">'+label+'</text></g>';
+  }).join("");
+}
+function renderMaps(){
+  var era=eraByKey(state.era);
+  document.getElementById("modernLayer").innerHTML=
+    '<svg viewBox="0 0 400 540" role="img" aria-label="現代台灣示意圖">'+
+    '<rect width="400" height="540" fill="#274b5c"/>'+
+    '<path d="'+MODERN_COAST+'" fill="#7fae5a" stroke="#4a7031" stroke-width="2"/>'+
+    '<ellipse cx="84" cy="336" rx="20" ry="13" fill="#7fae5a" stroke="#4a7031"/>'+
+    markersSVG(state.era,false)+
+    '<text x="330" y="520" fill="#cfe3ee" font-size="13">現代（示意）</text></svg>';
+  document.getElementById("oldLayer").innerHTML=
+    '<svg viewBox="0 0 400 540" role="img" aria-label="古地圖示意">'+
+    '<rect width="400" height="540" fill="#c8b083"/>'+
+    '<path d="'+OLD_COAST+'" fill="#e3d3a8" stroke="#8a6d3b" stroke-width="2" stroke-dasharray="7 4"/>'+
+    '<ellipse cx="84" cy="336" rx="18" ry="11" fill="#e3d3a8" stroke="#8a6d3b" stroke-dasharray="5 3"/>'+
+    '<text x="36" y="90" fill="#8a6d3b" font-size="17" transform="rotate(-90 36 90)">臺灣海峽</text>'+
+    '<text x="368" y="300" fill="#8a6d3b" font-size="17" transform="rotate(90 368 300)">太平洋</text>'+
+    markersSVG(state.era,true)+
+    '<text x="16" y="520" fill="#6d5320" font-size="13">'+era.name+'（示意圖）</text></svg>';
+  applyCompare();applyOpacity();bindMarkers();
+  document.getElementById("oldTag").textContent=era.name+" · "+era.years;
+}
+function bindMarkers(){
+  Array.prototype.forEach.call(document.querySelectorAll(".mk"),function(g){
+    g.addEventListener("click",function(){selectPlace(g.getAttribute("data-id"));});});
+}
+function applyCompare(){
+  var old=document.getElementById("oldLayer");
+  old.style.clipPath="inset(0 "+(100-state.compare)+"% 0 0)";
+  document.getElementById("divider").style.left=state.compare+"%";
+  document.getElementById("compareRange").value=state.compare;
+  document.getElementById("compareVal").textContent="（"+Math.round(state.compare)+"%）";
+}
+function applyOpacity(){
+  document.getElementById("oldLayer").style.opacity=state.opacity/100;
+  document.getElementById("opacityRange").value=state.opacity;
+  document.getElementById("opacityVal").textContent="（"+Math.round(state.opacity)+"%）";
+}
+function setCompare(v){state.compare=clampPct(v);applyCompare();return state.compare;}
+function setOpacity(v){state.opacity=Math.max(10,clampPct(v));applyOpacity();return state.opacity;}
+function setEra(k){
+  if(!eraByKey(k))return false;
+  state.era=k;renderEras();renderMaps();renderDetail();renderPlaceBtns();return true;
+}
+function selectPlace(id){
+  if(!placeById(id))return false;
+  state.selected=id;renderMaps();renderDetail();renderPlaceBtns();return true;
+}
+function renderEras(){
+  document.getElementById("eras").innerHTML=ERAS.map(function(e){
+    return '<button data-era="'+e.key+'" class="'+(state.era===e.key?"on":"")+'">'+e.name+' '+e.years+'</button>';}).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("#eras button"),function(b){
+    b.onclick=function(){setEra(b.getAttribute("data-era"));};});
+}
+function renderPlaceBtns(){
+  document.getElementById("placeBtns").innerHTML=PLACES.map(function(p){
+    return '<button data-id="'+p.id+'" class="'+(state.selected===p.id?"on":"")+'">'+labelFor(p,state.era)+'</button>';}).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("#placeBtns button"),function(b){
+    b.onclick=function(){selectPlace(b.getAttribute("data-id"));};});
+}
+function renderDetail(){
+  var p=placeById(state.selected),era=eraByKey(state.era);
+  var rows=ERAS.map(function(e){return '<div>'+e.name+'（'+e.years+'）：<b>'+labelFor(p,e.key)+'</b></div>';}).join("");
+  document.getElementById("detail").innerHTML=
+    '<h2>📍 地名對照</h2><div class="arrowname"><b>'+labelFor(p,state.era)+'</b>（'+era.name+'）→ <b>'+p.modern+'</b>（現代）</div>'+
+    '<p>'+p.note+'</p>'+rows+
+    '<p style="color:#b7c4a3;font-size:.88rem">'+era.desc+'</p>'+
+    '<p style="color:#93a67e;font-size:.82rem">位置為示意座標，非測繪定位。</p>';
+}
+document.getElementById("compareRange").addEventListener("input",function(){setCompare(this.value);});
+document.getElementById("opacityRange").addEventListener("input",function(){setOpacity(this.value);});
+/* drag divider on map */
+(function(){
+  var wrap=document.getElementById("mapwrap"),dragging=false;
+  function pctFromEvent(e){
+    var r=wrap.getBoundingClientRect();if(!r.width)return state.compare;
+    var x=(e.touches?e.touches[0].clientX:e.clientX);
+    return clampPct((x-r.left)/r.width*100);
+  }
+  wrap.addEventListener("pointerdown",function(e){dragging=true;setCompare(pctFromEvent(e));});
+  wrap.addEventListener("pointermove",function(e){if(dragging)setCompare(pctFromEvent(e));});
+  wrap.addEventListener("pointerup",function(){dragging=false;});
+  wrap.addEventListener("pointerleave",function(){dragging=false;});
+})();
+renderEras();renderMaps();renderDetail();renderPlaceBtns();
+
+window.__app={PLACES:PLACES,ERAS:ERAS,state:state,eraByKey:eraByKey,placeById:placeById,
+  labelFor:labelFor,clampPct:clampPct,setCompare:setCompare,setOpacity:setOpacity,
+  setEra:setEra,selectPlace:selectPlace,MODERN_COAST:MODERN_COAST,OLD_COAST:OLD_COAST};
+</script>
+</body>
+</html>
